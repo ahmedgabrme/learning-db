@@ -1,0 +1,444 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hospital Management Database</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f8f7;--ink:#0d2b2e;--card:#fff;--line:#cbdedb;--teal:#0b6e69;--red:#b4233c;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1e21;--ink:#e4f1ef;--card:#132c30;--line:#2a4b4f;--teal:#54c7bc;--red:#ff8294;color-scheme:dark}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 "Source Sans 3",sans-serif}
+h1,h2,b.n{font-family:Sora,sans-serif;line-height:1.15}h1{font-size:clamp(2.1rem,9vw,3.6rem);margin:0 0 12px}h2{font-size:1.6rem;margin:0 0 10px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:18px;overflow-x:auto;padding:10px 20px;z-index:2}
+a{color:var(--teal)}nav a{text-decoration:none;font-weight:600;white-space:nowrap}
+section,header,footer{max-width:860px;margin:auto;padding:36px 20px;scroll-margin-top:45px}
+button{font:600 1rem "Source Sans 3",sans-serif;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--teal);box-shadow:inset 0 0 0 2px var(--teal)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.out{background:var(--card);border-left:6px solid var(--red);padding:14px 16px;min-height:150px}
+.out code{display:block;color:var(--red);font-weight:600;margin:6px 0;overflow-wrap:anywhere}
+.stats{display:flex;flex-wrap:wrap;gap:28px}b.n{font-size:2rem;color:var(--teal);display:block}
+.dia{overflow:auto;max-height:75vh;background:#fff;color:#000;border:1px solid var(--line);border-radius:8px}
+.dia svg{display:block}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{font-weight:600;cursor:pointer}
+#qr{background:#fff;padding:14px;width:max-content}
+</style></head><body>
+<nav><a href="#try">Try to break it</a><a href="#erd">ERD</a><a href="#rel">Tables</a><a href="#rules">Rules</a><a href="#app">App</a><a href="#team">Team</a></nav>
+<header><h1>A hospital database that says no</h1>
+<p>Patients, doctors, appointments, admissions, rooms, operations, prescriptions and billing in MySQL, with rules enforced by the database itself.</p>
+<div class="stats"><div><b class="n">25</b>tables</div><div><b class="n">24</b>triggers</div><div><b class="n">6</b>procedures</div><div><b class="n">1</b>view</div></div></header>
+<section id="try"><h2>Try to break it</h2><p>Pick a mistake to see how the schema rejects it. This is a replay of the rule, not a live database connection.</p>
+<div class="row" id="picks"></div><div class="out" aria-live="polite" id="out">Choose a mistake above.</div></section>
+<section id="erd"><h2>Entity-relationship diagram</h2><p>Swipe to move around.</p><div class="row" data-for="d1"></div><div class="dia" id="d1"><pre class="mermaid">
+erDiagram
+  Insurance_Company ||--o{ Patients : "Covers"
+  UserAccount ||--o| Patients : "Pat_Account"
+  UserAccount ||--o| Doctors : "Doc_Account"
+  UserAccount ||--o| Nurses : "Nurse_Account"
+  UserAccount |o--o{ ContactRequest : "Handles_Req"
+  Patients ||--o| Urgent_Patient : "is (disjoint)"
+  Patients ||--o| Non_Urgent_Patient : "is (disjoint)"
+  Patients ||--o{ Patient_Medical_History : "has"
+  Patients ||--o{ UploadedFile : "Has_Files"
+  Patients ||--o{ Appointments : "Books_Appt"
+  Doctors ||--o{ Appointments : "Attends_Appt"
+  Doctors }o--o{ Patients : "Treats"
+  Patients ||--o{ Admission : "Has_Admission"
+  Admission ||--o{ Room_Reservation : "Requires"
+  Rooms ||--o{ Room_Reservation : "Reserved_For"
+  Patients ||--o{ Payment : "Pays"
+  Appointments |o--o{ Payment : "paid by"
+  Admission |o--o{ Payment : "paid by"
+  Payment ||--o| Cancellation_Refund : "Has_Refund"
+  Patients ||--o{ Operations : "Undergoes"
+  Rooms ||--o{ Operations : "Performed_In"
+  Doctors }o--o{ Operations : "Performs"
+  Nurses }o--o{ Operations : "Assists_In"
+  Machines }o--o{ Operations : "Used_In"
+  Doctors |o--o{ Machines : "Supervises"
+  Doctors ||--o{ Prescriptions : "Writes"
+  Patients ||--o{ Prescriptions : "Receives"
+  Prescriptions }o--o{ Medications : "Contains_Med"
+
+  Insurance_Company {
+    int company_id PK
+    varchar company_name
+    decimal coverage_pct
+    varchar contact_phone
+  }
+  UserAccount {
+    int user_id PK
+    varchar username
+    varchar password_hash
+    enum role
+    datetime created_at
+  }
+  ContactRequest {
+    int request_id PK
+    varchar sender_name
+    varchar email
+    varchar phone
+    text message
+    enum status
+    datetime created_at
+  }
+  Patients {
+    int patient_id PK
+    varchar name
+    varchar phone_number
+    varchar relative_phone
+    date birth_date
+    enum sex
+    enum patient_type "NEW"
+    text pre_checkup_results
+    varchar blood_pressure
+    int heart_rate
+    decimal temperature
+  }
+  Urgent_Patient {
+    int triage_level
+  }
+  Non_Urgent_Patient {
+    text discharge_notes
+  }
+  Patient_Medical_History {
+    int history_id PK
+    text medical_record
+  }
+  UploadedFile {
+    int file_id PK
+    varchar file_name
+    varchar file_path
+    varchar file_type
+    datetime uploaded_at
+  }
+  Doctors {
+    int doc_id PK
+    varchar SSN UK
+    varchar name
+    enum sex
+    date birth_date
+    varchar phone
+    varchar specialty
+    varchar degree
+    enum shift
+    date start_date
+  }
+  Nurses {
+    int nurse_id PK
+    varchar name
+    varchar phone
+    enum shift
+    varchar grade
+  }
+  Appointments {
+    int appointment_id PK
+    date appointment_date
+    time time_slot
+    enum status
+    varchar reason
+  }
+  Admission {
+    int admission_id PK
+    datetime admission_date
+    datetime discharge_date
+    varchar reason
+    enum status
+  }
+  Rooms {
+    varchar room_code PK
+    enum room_type
+    int capacity
+    enum availability
+  }
+  Room_Reservation {
+    int reservation_id PK
+    datetime start_date
+    datetime end_date
+    enum status
+  }
+  Payment {
+    int payment_id PK
+    decimal amount
+    datetime payment_date
+    enum method
+    enum status
+    enum payment_for
+  }
+  Cancellation_Refund {
+    int refund_id PK
+    datetime cancel_date
+    decimal refund_amount
+    varchar reason
+    enum status
+  }
+  Operations {
+    int op_id PK
+    enum status
+    datetime time_stamp
+  }
+  Machines {
+    int machine_id PK
+    varchar machine_type
+    date last_maintenance
+  }
+  Prescriptions {
+    int prescription_id PK
+    date prescription_date
+  }
+  Medications {
+    int med_id PK
+    varchar med_name
+    text description
+  }
+</pre></div></section>
+<section id="rel"><h2>Tables and foreign keys</h2><div class="row" data-for="d2"></div><div class="dia" id="d2"><pre class="mermaid">
+erDiagram
+  Insurance_Company ||--o{ Patients : "company_id"
+  UserAccount |o--o| Patients : "user_id"
+  UserAccount |o--o| Doctors : "user_id"
+  UserAccount |o--o| Nurses : "user_id"
+  UserAccount |o--o{ ContactRequest : "handled_by"
+  Patients ||--o| Urgent_Patient : "patient_id+type"
+  Patients ||--o| Non_Urgent_Patient : "patient_id+type"
+  Patients ||--o{ Patient_Medical_History : "patient_id"
+  Patients ||--o{ UploadedFile : "patient_id"
+  Patients ||--o{ Treatment : "patient_id"
+  Doctors ||--o{ Treatment : "doc_id"
+  Patients ||--o{ Appointments : "patient_id"
+  Doctors ||--o{ Appointments : "doc_id"
+  Patients ||--o{ Admission : "patient_id"
+  Admission ||--o{ Room_Reservation : "admission_id"
+  Rooms ||--o{ Room_Reservation : "room_code"
+  Patients ||--o{ Payment : "patient_id"
+  Appointments |o--o{ Payment : "appointment_id"
+  Admission |o--o{ Payment : "admission_id"
+  Payment ||--o| Cancellation_Refund : "payment_id"
+  Patients ||--o{ Operations : "patient_id"
+  Rooms ||--o{ Operations : "room_code"
+  Doctors ||--o{ Performs : "doc_id"
+  Operations ||--o{ Performs : "op_id"
+  Nurses ||--o{ Assists_In : "nurse_id"
+  Operations ||--o{ Assists_In : "op_id"
+  Doctors |o--o{ Machines : "doc_id (Supervises)"
+  Machines ||--o{ Used_In : "machine_id"
+  Operations ||--o{ Used_In : "op_id"
+  Patients ||--o{ Prescriptions : "patient_id"
+  Doctors ||--o{ Prescriptions : "doc_id"
+  Prescriptions ||--o{ Prescription_Item : "prescription_id"
+  Medications ||--o{ Prescription_Item : "med_id"
+
+  Insurance_Company {
+    int company_id PK
+    varchar company_name UK
+    decimal coverage_pct
+    varchar contact_phone
+  }
+  UserAccount {
+    int user_id PK
+    varchar username UK
+    varchar password_hash
+    enum role
+    datetime created_at
+  }
+  ContactRequest {
+    int request_id PK
+    varchar sender_name
+    varchar email
+    varchar phone
+    text message
+    enum status
+    datetime created_at
+    int handled_by FK
+  }
+  Patients {
+    int patient_id PK
+    varchar name
+    varchar phone_number
+    varchar relative_phone
+    date birth_date
+    enum sex
+    enum patient_type
+    text pre_checkup_results
+    varchar blood_pressure
+    int heart_rate
+    decimal temperature
+    int company_id FK
+    int user_id FK
+  }
+  Urgent_Patient {
+    int patient_id PK
+    enum patient_type FK
+    int triage_level
+  }
+  Non_Urgent_Patient {
+    int patient_id PK
+    enum patient_type FK
+    text discharge_notes
+  }
+  Patient_Medical_History {
+    int history_id PK
+    int patient_id FK
+    text medical_record
+  }
+  UploadedFile {
+    int file_id PK
+    varchar file_name
+    varchar file_path
+    varchar file_type
+    datetime uploaded_at
+    int patient_id FK
+  }
+  Doctors {
+    int doc_id PK
+    varchar SSN UK
+    varchar name
+    enum sex
+    date birth_date
+    varchar phone
+    varchar specialty
+    varchar degree
+    enum shift
+    date start_date
+    int user_id FK
+  }
+  Nurses {
+    int nurse_id PK
+    varchar name
+    varchar phone
+    enum shift
+    varchar grade
+    int user_id FK
+  }
+  Treatment {
+    int doc_id PK
+    int patient_id PK
+    date start_date PK
+    decimal weekly_hours
+    text notes
+  }
+  Appointments {
+    int appointment_id PK
+    date appointment_date
+    time time_slot
+    enum status
+    varchar reason
+    int patient_id FK
+    int doc_id FK
+  }
+  Admission {
+    int admission_id PK
+    datetime admission_date
+    datetime discharge_date
+    varchar reason
+    enum status
+    int patient_id FK
+  }
+  Rooms {
+    varchar room_code PK
+    enum room_type
+    int capacity
+    enum availability
+  }
+  Room_Reservation {
+    int reservation_id PK
+    datetime start_date
+    datetime end_date
+    enum status
+    int admission_id FK
+    varchar room_code FK
+  }
+  Payment {
+    int payment_id PK
+    decimal amount
+    datetime payment_date
+    enum method
+    enum status
+    enum payment_for
+    int patient_id FK
+    int appointment_id FK
+    int admission_id FK
+  }
+  Cancellation_Refund {
+    int refund_id PK
+    datetime cancel_date
+    decimal refund_amount
+    varchar reason
+    enum status
+    int payment_id FK
+  }
+  Operations {
+    int op_id PK
+    enum status
+    datetime time_stamp
+    varchar room_code FK
+    int patient_id FK
+  }
+  Performs {
+    int doc_id PK
+    int op_id PK
+  }
+  Assists_In {
+    int nurse_id PK
+    int op_id PK
+  }
+  Machines {
+    int machine_id PK
+    varchar machine_type
+    date last_maintenance
+    int doc_id FK
+  }
+  Used_In {
+    int machine_id PK
+    int op_id PK
+  }
+  Prescriptions {
+    int prescription_id PK
+    date prescription_date
+    int patient_id FK
+    int doc_id FK
+  }
+  Prescription_Item {
+    int prescription_id PK
+    int med_id PK
+    varchar dose
+    int times_per_day
+    date start_date
+    date end_date
+  }
+  Medications {
+    int med_id PK
+    varchar med_name UK
+    text description
+  }
+</pre></div></section>
+<section id="rules"><h2>How the rules work</h2>
+<details open><summary>No double booking</summary><p>A generated column, live_slot, becomes NULL when an appointment is cancelled or missed. A unique key on it blocks two live bookings and still lets a freed slot be rebooked.</p></details>
+<details><summary>Urgent or non-urgent, never both</summary><p>Each subtype table carries a fixed patient_type with a composite foreign key to Patients.</p></details>
+<details><summary>Rooms can’t overfill</summary><p>The reservation check locks the room row, so two bookings made at the same moment can’t both pass. Occupancy is computed by a view.</p></details>
+<details><summary>Money stays consistent</summary><p>Each payment points to an appointment or an admission belonging to that patient. A refund can’t exceed a paid amount.</p></details>
+<details><summary>Accounts and history are protected</summary><p>An account’s role must match its profile. Clinical and financial history can’t be deleted by cascade.</p></details>
+<details><summary>Known limit</summary><p>Operations have no duration, so staff, rooms and machines only clash when start times are identical.</p></details></section>
+<section id="app"><h2>The admin app</h2><p>A Streamlit front end with a login and Argon2 password hashing. Admins get a dashboard with room occupancy, a table editor, account management and an SQL console.</p>
+<p><a href="https://github.com/george-younan/Emergency">Read the source on GitHub</a></p></section>
+<section id="team"><h2>Team</h2><ul><li>Ahmed Hossam</li><li>Mohamed Adam</li><li>George Bassem</li><li>Ibrahim Mohamed</li><li>Mostafa Saber</li><li>Omar Hasouna</li></ul></section>
+<footer><h2>Open this on your phone</h2><div id="qr"></div></footer>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const C=[["Double-book a doctor","Same doctor, same date, same 10:00 slot.","Duplicate entry for key 'uq_doc_slot'"],
+["Book off shift","A 20:00 slot with a morning-shift doctor.","Appointment slot is outside the doctor's shift"],
+["Overfill a room","One more patient than the room holds.","Room capacity reached for the requested period"],
+["Refund too much","Refund 900 on a payment of 500.","Refund amount exceeds the original payment"],
+["Operate in a ward","Schedule surgery in a non-operating room.","Operations must be assigned to an Operating room"]];
+C.forEach(([t,d,e])=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',false);
+b.onclick=()=>{[...picks.children].forEach(x=>x.setAttribute('aria-pressed',x===b));
+out.innerHTML='';const p=document.createElement('div'),c=document.createElement('code'),r=document.createElement('div');
+p.textContent=d;c.textContent='Rejected: '+e;r.textContent='Nothing is saved.';out.append(p,c,r)};picks.append(b)});
+if(window.QRCode)new QRCode(qr,{text:location.href.split('#')[0],width:180,height:180});
+(async()=>{if(!window.mermaid)return;mermaid.initialize({startOnLoad:false,theme:'neutral',er:{useMaxWidth:false}});
+await document.fonts.ready;await mermaid.run();
+document.querySelectorAll('[data-for]').forEach(row=>{const box=document.getElementById(row.dataset.for),s=box.querySelector('svg'),w=s.viewBox.baseVal.width,h=s.viewBox.baseVal.height;
+const set=k=>{s.style.maxWidth='none';s.setAttribute('width',w*k);s.setAttribute('height',h*k)},fit=()=>box.clientWidth/w;let k;
+[['Whole diagram',()=>fit()],['Zoom in',()=>k*1.4],['Zoom out',()=>k/1.4]].forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>set(k=f());row.append(b)});
+set(k=Math.max(fit(),.5))})})();
+</script></body></html>
